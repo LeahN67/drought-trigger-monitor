@@ -16,3 +16,6 @@ green_asal/
 .idea/
 .DS_Store
 Thumbs.db
+
+mozilla/
+.qodo/
