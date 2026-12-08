@@ -28,7 +28,7 @@ Every alert month under the fixed baseline is then tested for three weaknesses:
 |---|---|
 | Baseline | it is not an alert under the full or the rolling baseline |
 | Data quality | fewer than half of the county's valid MODIS pixels were good quality in one of its three months |
-| Rainfall | the three months before it had no rainfall deficit (standardised anomaly above -0.5) |
+| Rainfall | there was no rainfall deficit over either the three or the six months before it (both standardised anomalies above -0.5) |
 
 The audit also counts possible misses: months that are alerts under the full or rolling baseline but not under the fixed one.
 

@@ -29,8 +29,10 @@ Tests applied to every alert month under the fixed baseline
   baseline   the month is not an alert under at least one of the other two baselines
   quality    in at least one of the three months behind VCI3M, fewer than half of the county's valid
              MODIS pixels were good quality (county mean ndvi_good_fraction below --min-quality)
-  rainfall   the rainfall of the three months before the alert month was not in deficit: its anomaly,
-             standardised by calendar month over the fixed baseline, was above -0.5
+  rainfall   rainfall was not in deficit over either the three or the six months before the alert month:
+             both standardised anomalies (by calendar month, over the fixed baseline) were above -0.5.
+             Using six months as well as three avoids calling a dry-season alert unexplained when the
+             rainy season before it failed.
 
 The script also counts months that become alerts only under the full or rolling baseline: places where
 the fixed baseline may have missed a drought.
@@ -117,8 +119,34 @@ def get_counties_file():
     return COUNTIES_FILE
 
 
+# Spellings used by geoBoundaries, GADM and others for counties whose names vary
+ALIASES = {
+    "Tharaka Nithi": ["Tharaka", "Tharaka Nithi", "Tharaka-Nithi"],
+    "Taita Taveta": ["Taita Taveta", "Taita"],
+    "Tana River": ["Tana River", "Tana"],
+    "West Pokot": ["West Pokot", "Pokot West"],
+}
+
+
 def norm(s):
-    return str(s).replace("-", " ").replace("_", " ").title().strip()
+    s = " ".join(str(s).replace("-", " ").replace("_", " ").split()).title()
+    return s[:-7].strip() if s.endswith(" County") else s
+
+
+def match_county(county, available):
+    """The name in the boundary file that stands for this county, or None."""
+    w = norm(county)
+    candidates = [norm(a) for a in ALIASES.get(w, [])] + [w]
+    for c in candidates:
+        if c in available:
+            return c
+    for c in candidates:
+        hit = get_close_matches(c, available, n=1, cutoff=0.8)
+        if hit:
+            return hit[0]
+    first = w.split()[0]                                   # e.g. "Tharaka" for "Tharaka Nithi"
+    starts = [a for a in available if a.split()[0] == first]
+    return starts[0] if len(starts) == 1 else None
 
 
 def load_counties(path):
@@ -132,12 +160,17 @@ def load_counties(path):
     available = gdf["match_name"].tolist()
     rows = []
     for county in ASAL_COUNTIES:
-        w = norm(county)
-        hit = w if w in available else (get_close_matches(w, available, n=1, cutoff=0.8) or [None])[0]
+        hit = match_county(county, available)
         if hit is None:
-            raise SystemExit(f"County '{county}' not found in {path}")
+            raise SystemExit(f"County '{county}' not found in {path}.\nNames in that file: "
+                             + ", ".join(sorted(available)))
+        if hit != norm(county):
+            print(f"   matched {county} to '{hit}'")
         rows.append((county, gdf.loc[gdf["match_name"] == hit, "geometry"].union_all()))
     return rows
+
+
+SKIPPED = []
 
 
 def county_series(cube, counties):
@@ -151,7 +184,8 @@ def county_series(cube, counties):
     for name, geom in counties:
         cells = shapely.contains_xy(geom, lon2d, lat2d) & in_asal
         if not cells.any():
-            print(f"   warning: no cube cells inside {name}; county skipped")
+            print(f"   warning: the cube has no data inside {name} (outside its ASAL mask); county skipped")
+            SKIPPED.append(name)
             continue
         df = pd.DataFrame({"county": name, "time": times})
         for v in variables:
@@ -197,19 +231,18 @@ def add_indices(df, last_year):
             v = pd.Series(vci(nd, years, months, fn))
             g[f"vci3m_{name}"] = v.rolling(3, min_periods=3).mean().values
             g[f"alert_{name}"] = g[f"vci3m_{name}"] < ALERT_THRESHOLD
-        # Rainfall over the three months before each month, standardised by calendar month on the fixed baseline
-        if "precipitation" in g:
-            rain3 = g["precipitation"].shift(1).rolling(3, min_periods=3).sum()
-            base = (years >= FIXED_BASELINE[0]) & (years <= FIXED_BASELINE[1])
+        # Rainfall over the 3 and 6 months before each month, standardised by calendar month on the fixed baseline
+        base = (years >= FIXED_BASELINE[0]) & (years <= FIXED_BASELINE[1])
+        for k in (3, 6):
             z = pd.Series(np.nan, index=g.index)
-            for m in range(1, 13):
-                sel = months == m
-                ref = rain3[sel & base]
-                if ref.notna().sum() >= 5 and ref.std() > 0:
-                    z[sel] = (rain3[sel] - ref.mean()) / ref.std()
-            g["rain3_z"] = z.values
-        else:
-            g["rain3_z"] = np.nan
+            if "precipitation" in g:
+                rain = g["precipitation"].shift(1).rolling(k, min_periods=k).sum()
+                for m in range(1, 13):
+                    sel = months == m
+                    ref = rain[sel & base]
+                    if ref.notna().sum() >= 5 and ref.std() > 0:
+                        z[sel] = (rain[sel] - ref.mean()) / ref.std()
+            g[f"rain{k}_z"] = z.values
         if "ndvi_good_fraction" in g:
             g["quality_min3"] = g["ndvi_good_fraction"].rolling(3, min_periods=1).min().values
         else:
@@ -222,7 +255,7 @@ def apply_tests(df, min_quality):
     a = df["alert_fixed"]
     df["test_baseline"] = a & ~(df["alert_full"] & df["alert_rolling"])
     df["test_quality"] = a & (df["quality_min3"] < min_quality)
-    df["test_rainfall"] = a & (df["rain3_z"] > RAIN_DEFICIT_Z)
+    df["test_rainfall"] = a & (df["rain3_z"] > RAIN_DEFICIT_Z) & (df["rain6_z"] > RAIN_DEFICIT_Z)
     df["fragile"] = df["test_baseline"] | df["test_quality"] | df["test_rainfall"]
     df["robust"] = a & ~df["fragile"]
     df["missed_by_fixed"] = ~a & df["vci3m_fixed"].notna() & (df["alert_full"] | df["alert_rolling"])
@@ -265,6 +298,7 @@ def write_summary(per, start, end, min_quality, path):
     most = per.sort_values("fragile", ascending=False).head(3)
     lines = [
         f"Trigger audit, {start:%B %Y} to {end:%B %Y}, {len(per)} ASAL counties",
+        *([f"Not audited, because the cube has no data for them: {', '.join(SKIPPED)}."] if SKIPPED else []),
         "",
         f"Recomputed VCI3M alert months (VCI3M < {ALERT_THRESHOLD:.0f}, {FIXED_BASELINE[0]}-{FIXED_BASELINE[1]} "
         f"baseline): {n_alert} county-months in {int(t['alert_episodes'])} episodes.",
@@ -272,8 +306,8 @@ def write_summary(per, start, end, min_quality, path):
         "are not alerts under the full-record or the rolling 12-year baseline.",
         f"Low data quality: {int(t['low_quality'])} of {n_alert} ({pct(t['low_quality'], n_alert)}) rest on at least one "
         f"month in which fewer than {min_quality:.0%} of valid MODIS pixels were good quality.",
-        f"No rainfall deficit: {int(t['no_rain_deficit'])} of {n_alert} ({pct(t['no_rain_deficit'], n_alert)}) followed three "
-        f"months of rainfall that was not in deficit (standardised anomaly above {RAIN_DEFICIT_Z}).",
+        f"No rainfall deficit: {int(t['no_rain_deficit'])} of {n_alert} ({pct(t['no_rain_deficit'], n_alert)}) followed no "
+        f"rainfall deficit over either the previous three or six months (standardised anomalies above {RAIN_DEFICIT_Z}).",
         f"Fragile on at least one test: {int(t['fragile'])} of {n_alert} ({pct(t['fragile'], n_alert)}). "
         f"Robust on all three: {int(t['robust'])}.",
         f"Possible misses: {int(t['missed_by_fixed'])} county-months are alerts under the full or rolling baseline "

@@ -1,0 +1,14 @@
+Trigger audit, January 2014 to December 2025, 22 ASAL counties
+Not audited, because the cube has no data for them: Tharaka-Nithi.
+
+Recomputed VCI3M alert months (VCI3M < 35, 2001-2013 baseline): 1068 county-months in 184 episodes.
+Baseline-dependent: 79 of 1068 alert months (7%) are not alerts under the full-record or the rolling 12-year baseline.
+Low data quality: 0 of 1068 (0%) rest on at least one month in which fewer than 50% of valid MODIS pixels were good quality.
+No rainfall deficit: 331 of 1068 (31%) followed no rainfall deficit over either the previous three or six months (standardised anomalies above -0.5).
+Fragile on at least one test: 380 of 1068 (36%). Robust on all three: 688.
+Possible misses: 206 county-months are alerts under the full or rolling baseline but not under the fixed one.
+
+Counties with the most fragile alert months: Wajir (47 of 82), Mandera (39 of 68), Isiolo (34 of 82).
+
+Scope: alerts recomputed from MODIS MOD13A3 1 km monthly NDVI on the cube grid. These are not NDMA's
+official bulletins, which use a 250 m VCI product together with other indicators.
