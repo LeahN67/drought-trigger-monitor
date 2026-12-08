@@ -1,0 +1,18 @@
+# Input data stays local: the cube is on Zenodo, the county boundaries are downloaded on first run
+data/
+*.nc
+
+# Python and environments
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+green_env/
+green_asal/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

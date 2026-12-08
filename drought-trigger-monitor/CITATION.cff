@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Drought Trigger Monitor"
+abstract: >-
+  Open tools for auditing and maintaining the satellite drought triggers that release
+  emergency funds in Kenya's Arid and Semi-Arid Lands. The trigger audit recomputes
+  county vegetation condition index alerts since 2014 and tests each for baseline
+  dependence, data quality and a rainfall mismatch.
+authors:
+  - family-names: "Njuguna"
+    given-names: "Leah Hannah Munjiru"
+    orcid: "https://orcid.org/0009-0005-6185-1786"
+    affiliation: "University of Nairobi"
+version: "0.1.0"
+date-released: "2026-12-08"
+license: Apache-2.0
+repository-code: "https://github.com/LeahN67/drought-trigger-monitor"
+keywords:
+  - Kenya
+  - drought
+  - early warning
+  - vegetation condition index
+  - MODIS
+  - VIIRS
+  - anticipatory action
+references:
+  - type: data
+    title: "ASAL causal data cube: monthly climate and vegetation variables for Kenya's Arid and Semi-Arid Lands, 2000 to 2025"
+    authors:
+      - family-names: "Njuguna"
+        given-names: "Leah Hannah Munjiru"
+        orcid: "https://orcid.org/0009-0005-6185-1786"
+    doi: "10.5281/zenodo.23481003"
+    year: 2026
+    publisher:
+      name: "Zenodo"
